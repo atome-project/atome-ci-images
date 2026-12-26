@@ -40,6 +40,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       patch \
       pkg-config \
       python3 \
+      rsync \
       shellcheck \
       unzip \
       xz-utils \
@@ -52,7 +53,8 @@ COPY images/rocq/atome-rocq.opam.switch /opt/atome-rocq.opam.switch
 # to avoid shell word-splitting on package specs.
 RUN opam init --bare --disable-sandboxing --no-setup -y \
     && opam switch create "${ROCQ_SWITCH}" "ocaml-base-compiler.${OCAML_ROCQ_VERSION}" --yes \
-    && opam repo add --switch="${ROCQ_SWITCH}" --set-default coq-released https://rocq-prover.org/opam/released \
+    && opam repo add --switch="${ROCQ_SWITCH}" --this-switch --set-default coq-released https://rocq-prover.org/opam/released \
+    && opam repo list --switch="${ROCQ_SWITCH}" \
     && PKGS="$(python3 -c 'import pathlib, re; text = pathlib.Path("/opt/atome-rocq.opam.switch").read_text(encoding="utf-8"); block = re.search(r"installed:\s*\[(.*?)\]", text, flags=re.DOTALL).group(1); tracked = {"rocq-core", "rocq-runtime", "rocq-prover", "rocq-stdlib", "coq-flocq", "coq-interval", "coq-coquelicot", "rocq-mathcomp-ssreflect", "rocq-bignums", "dune"}; print(" ".join(sorted(f"{n}.{v}" for t in re.findall(r"\"([^\"]+)\"", block) for n, v in [t.split(".", 1)] if n in tracked)))')" \
     && echo "Installing locked packages: ${PKGS}" \
     && read -r -a PKG_ARRAY <<< "${PKGS}" \

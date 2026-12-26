@@ -49,6 +49,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       patch \
       pkg-config \
       python3 \
+      rsync \
       shellcheck \
       unzip \
       xz-utils \
