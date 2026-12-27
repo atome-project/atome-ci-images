@@ -128,9 +128,16 @@ for df in sorted(pathlib.Path("images").glob("*/Dockerfile")):
 check_arg("images/creusot-why3/Dockerfile", "CREUSOT_TAG", "CREUSOT_TAG")
 check_arg("images/creusot-why3/Dockerfile", "CREUSOT_VERSION", "CREUSOT_VERSION")
 check_arg("images/creusot-why3/Dockerfile", "CREUSOT_COMMIT", "CREUSOT_COMMIT")
+check_arg("images/creusot-why3/Dockerfile", "WHY3_COMMIT", "WHY3_COMMIT")
+check_arg("images/creusot-why3/Dockerfile", "WHY3_TARBALL_SHA256", "WHY3_TARBALL_SHA256")
+check_arg("images/creusot-why3/Dockerfile", "UPSTREAM_MIRROR_TAG", "UPSTREAM_MIRROR_TAG")
 check_arg("images/creusot-why3/Dockerfile", "RUST_NIGHTLY", "RUST_NIGHTLY")
 check_arg("images/rocq/Dockerfile", "OCAML_ROCQ_VERSION", "OCAML_ROCQ_VERSION")
 check_arg("images/rocq/Dockerfile", "ROCQ_VERSION", "ROCQ_VERSION")
+check_arg("images/rocq/Dockerfile", "FLOCQ_VERSION", "FLOCQ_VERSION")
+check_arg("images/rocq/Dockerfile", "INTERVAL_VERSION", "INTERVAL_VERSION")
+check_arg("images/rocq/Dockerfile", "COQUELICOT_VERSION", "COQUELICOT_VERSION")
+check_arg("images/rocq/Dockerfile", "UPSTREAM_MIRROR_TAG", "UPSTREAM_MIRROR_TAG")
 check_arg("images/faial-drf/Dockerfile", "FAIAL_UPSTREAM_IMAGE", "FAIAL_UPSTREAM_IMAGE")
 check_arg("images/faial-drf/Dockerfile", "FAIAL_VERSION", "FAIAL_VERSION")
 check_arg("images/kani/Dockerfile", "KANI_VERSION", "KANI_VERSION")
@@ -182,6 +189,8 @@ for key in (
     "ROCQ_VERSION",
     "FLOCQ_VERSION",
     "INTERVAL_VERSION",
+    "COQUELICOT_VERSION",
+    "UPSTREAM_MIRROR_TAG",
     "FAIAL_VERSION",
     "KANI_VERSION",
 ):
@@ -222,6 +231,7 @@ else:
             ("rocq-core", "ROCQ_VERSION"),
             ("coq-flocq", "FLOCQ_VERSION"),
             ("coq-interval", "INTERVAL_VERSION"),
+            ("coq-coquelicot", "COQUELICOT_VERSION"),
         ):
             if found.get(pkg) != env[env_key]:
                 errors.append(f"switch lock {pkg}={found.get(pkg)!r} != versions.env {env_key}={env[env_key]}")

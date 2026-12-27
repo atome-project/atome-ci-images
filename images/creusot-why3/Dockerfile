@@ -10,6 +10,9 @@ ARG CREUSOT_VERSION=0.16.0
 ARG CREUSOT_COMMIT=bd2a1c60706e73bbf0ab720f2399467d5d22ec8c
 ARG RUST_NIGHTLY=nightly-2026-10-26
 ARG PROVERS_PARALLELISM=4
+ARG WHY3_COMMIT=05bf4ddf55cb3042f34c3bc0ed3aff56a226978a
+ARG WHY3_TARBALL_SHA256=26f9657b643a591adabdbcdf228c6f87a23ce1cbd7335eeb7f765d5aea30a735
+ARG UPSTREAM_MIRROR_TAG=upstream-mirror-2026.12
 
 LABEL org.opencontainers.image.source="https://github.com/atome-project/atome-ci-images" \
       org.opencontainers.image.licenses="MIT" \
@@ -76,6 +79,23 @@ RUN opam init --bare --disable-sandboxing --no-setup -y \
       https://github.com/creusot-rs/creusot.git /tmp/creusot \
     && ACTUAL_COMMIT="$(git -C /tmp/creusot rev-parse HEAD)" \
     && test "${ACTUAL_COMMIT}" = "${CREUSOT_COMMIT}" \
+    && WHY3_UPSTREAM_URL="git+https://gitlab.inria.fr/why3/why3.git#${WHY3_COMMIT}" \
+    && grep -qF "${WHY3_UPSTREAM_URL}" /tmp/creusot/creusot-deps.opam \
+    && WHY3_MIRROR_URL="https://github.com/atome-project/atome-ci-images/releases/download/${UPSTREAM_MIRROR_TAG}/why3-${WHY3_COMMIT}.tar.gz" \
+    && if curl -fsSL --connect-timeout 10 --max-time 60 --retry 2 --retry-delay 3 "${WHY3_MIRROR_URL}" -o /tmp/why3.tar.gz; then \
+      printf '%s  %s\n' "${WHY3_TARBALL_SHA256}" /tmp/why3.tar.gz | sha256sum -c -; \
+      rm -rf /tmp/why3-src; \
+      mkdir -p /tmp/why3-src; \
+      tar -xzf /tmp/why3.tar.gz --strip-components=1 -C /tmp/why3-src; \
+      test -f /tmp/why3-src/opam/why3.opam; \
+      test -x /tmp/why3-src/autogen.sh; \
+      env -C /tmp/why3-src ./autogen.sh; \
+      sed -i "s|${WHY3_UPSTREAM_URL}|file:///tmp/why3-src|g" /tmp/creusot/creusot-deps.opam; \
+      grep -q 'file:///tmp/why3-src' /tmp/creusot/creusot-deps.opam; \
+      echo "Using checksum-verified Why3 mirror tarball (${WHY3_COMMIT})"; \
+    else \
+      echo "note: Why3 mirror unavailable at ${WHY3_MIRROR_URL}; falling back to upstream gitlab.inria.fr" >&2; \
+    fi \
     && env -C /tmp/creusot ./INSTALL why3 prelude cargo-creusot creusot-rustc provers why3-conf \
       --provers-parallelism "${PROVERS_PARALLELISM}" \
     && ln -sf /opt/cargo/bin/cargo-creusot /usr/local/bin/cargo-creusot \
@@ -90,7 +110,7 @@ RUN opam init --bare --disable-sandboxing --no-setup -y \
     && test -x "${CREUSOT_DATA_HOME}/toolchains/${RUST_NIGHTLY}/bin/creusot-rustc" \
     && test -f "${XDG_CONFIG_HOME}/creusot/why3.conf" \
     && test -f "${CREUSOT_DATA_HOME}/creusot_why3.conf" \
-    && rm -rf /tmp/creusot \
+    && rm -rf /tmp/creusot /tmp/why3-src /tmp/why3.tar.gz \
     && opam clean --all-switches --download-cache --logs --repo-cache \
     && rm -rf /opt/cargo/registry/cache /opt/cargo/registry/src /opt/cargo/git \
     && chmod -R a+rX /opt/cargo /opt/opam /opt/creusot \

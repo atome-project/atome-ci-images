@@ -21,7 +21,7 @@ on:
           - faial-drf
           - kani
   schedule:
-    - cron: "0 4 1 * *"
+    - cron: "0 14 1 * *"
 
 permissions:
   contents: read
@@ -149,12 +149,18 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             UBUNTU_VERSION=${{ env.UBUNTU_VERSION }}
+            UPSTREAM_MIRROR_TAG=${{ env.UPSTREAM_MIRROR_TAG }}
             CREUSOT_TAG=${{ env.CREUSOT_TAG }}
             CREUSOT_VERSION=${{ env.CREUSOT_VERSION }}
             CREUSOT_COMMIT=${{ env.CREUSOT_COMMIT }}
+            WHY3_COMMIT=${{ env.WHY3_COMMIT }}
+            WHY3_TARBALL_SHA256=${{ env.WHY3_TARBALL_SHA256 }}
             RUST_NIGHTLY=${{ env.RUST_NIGHTLY }}
             OCAML_ROCQ_VERSION=${{ env.OCAML_ROCQ_VERSION }}
             ROCQ_VERSION=${{ env.ROCQ_VERSION }}
+            FLOCQ_VERSION=${{ env.FLOCQ_VERSION }}
+            INTERVAL_VERSION=${{ env.INTERVAL_VERSION }}
+            COQUELICOT_VERSION=${{ env.COQUELICOT_VERSION }}
             FAIAL_VERSION=${{ env.FAIAL_VERSION }}
             FAIAL_UPSTREAM_IMAGE=${{ env.FAIAL_UPSTREAM_IMAGE }}
             KANI_VERSION=${{ env.KANI_VERSION }}
@@ -182,12 +188,18 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             UBUNTU_VERSION=${{ env.UBUNTU_VERSION }}
+            UPSTREAM_MIRROR_TAG=${{ env.UPSTREAM_MIRROR_TAG }}
             CREUSOT_TAG=${{ env.CREUSOT_TAG }}
             CREUSOT_VERSION=${{ env.CREUSOT_VERSION }}
             CREUSOT_COMMIT=${{ env.CREUSOT_COMMIT }}
+            WHY3_COMMIT=${{ env.WHY3_COMMIT }}
+            WHY3_TARBALL_SHA256=${{ env.WHY3_TARBALL_SHA256 }}
             RUST_NIGHTLY=${{ env.RUST_NIGHTLY }}
             OCAML_ROCQ_VERSION=${{ env.OCAML_ROCQ_VERSION }}
             ROCQ_VERSION=${{ env.ROCQ_VERSION }}
+            FLOCQ_VERSION=${{ env.FLOCQ_VERSION }}
+            INTERVAL_VERSION=${{ env.INTERVAL_VERSION }}
+            COQUELICOT_VERSION=${{ env.COQUELICOT_VERSION }}
             FAIAL_VERSION=${{ env.FAIAL_VERSION }}
             FAIAL_UPSTREAM_IMAGE=${{ env.FAIAL_UPSTREAM_IMAGE }}
             KANI_VERSION=${{ env.KANI_VERSION }}

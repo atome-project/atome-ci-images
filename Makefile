@@ -34,9 +34,12 @@ build-creusot:
 	$(CONTAINER_CLI) build --platform "$(PLATFORM)" \
 		-f images/creusot-why3/Dockerfile \
 		--build-arg UBUNTU_VERSION="$(UBUNTU_VERSION)" \
+		--build-arg UPSTREAM_MIRROR_TAG="$(UPSTREAM_MIRROR_TAG)" \
 		--build-arg CREUSOT_TAG="$(CREUSOT_TAG)" \
 		--build-arg CREUSOT_VERSION="$(CREUSOT_VERSION)" \
 		--build-arg CREUSOT_COMMIT="$(CREUSOT_COMMIT)" \
+		--build-arg WHY3_COMMIT="$(WHY3_COMMIT)" \
+		--build-arg WHY3_TARBALL_SHA256="$(WHY3_TARBALL_SHA256)" \
 		--build-arg RUST_NIGHTLY="$(RUST_NIGHTLY)" \
 		-t "$(LOCAL_PREFIX)/creusot-why3:$(CREUSOT_MINOR)" .
 
@@ -44,8 +47,12 @@ build-rocq:
 	$(CONTAINER_CLI) build --platform "$(PLATFORM)" \
 		-f images/rocq/Dockerfile \
 		--build-arg UBUNTU_VERSION="$(UBUNTU_VERSION)" \
+		--build-arg UPSTREAM_MIRROR_TAG="$(UPSTREAM_MIRROR_TAG)" \
 		--build-arg OCAML_ROCQ_VERSION="$(OCAML_ROCQ_VERSION)" \
 		--build-arg ROCQ_VERSION="$(ROCQ_VERSION)" \
+		--build-arg FLOCQ_VERSION="$(FLOCQ_VERSION)" \
+		--build-arg INTERVAL_VERSION="$(INTERVAL_VERSION)" \
+		--build-arg COQUELICOT_VERSION="$(COQUELICOT_VERSION)" \
 		-t "$(LOCAL_PREFIX)/rocq:$(ROCQ_VERSION)" .
 
 build-faial:

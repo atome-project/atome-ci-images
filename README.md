@@ -73,8 +73,10 @@ Publishing is automated by [`.github/workflows/images.yml`](.github/workflows/im
    - **Test-before-push gate:** Loads the local image (`atome-ci-test/<name>:local`) and runs its non-decoy smoke test (`HOME=/tmp/gha-fake-home`) **before** any push occurs.
    - **Push policy:**
      - **Pull requests:** Build and smoke-test only (`push: false`).
-     - **Push to `main`**, **monthly scheduled rebuild** (`cron: "0 4 1 * *"`), or **manual `workflow_dispatch`** (selecting `all` or one specific image): Pushes the verified image to `ghcr.io/atome-project/<name>` with OCI metadata labels and version/commit tags (`<minor>`, `<full>`, `latest`, `sha-<commit>`).
+     - **Push to `main`**, **monthly scheduled rebuild** (`cron: "0 14 1 * *"`), or **manual `workflow_dispatch`** (selecting `all` or one specific image): Pushes the verified image to `ghcr.io/atome-project/<name>` with OCI metadata labels and version/commit tags (`<minor>`, `<full>`, `latest`, `sha-<commit>`).
 3. **`ci-gate` job:** Single required branch-protection aggregator requiring both `lint` and `build-and-publish` to succeed.
+
+> **Upstream mirror (`upstream-mirror-2026.12`):** Inria's GitLab and GitLab Pages (`gitlab.inria.fr`, `*.gitlabpages.inria.fr`) occasionally return HTTP `502`/`504` or `"Serveur occupé"` HTML pages to CI runners. The `creusot-why3` and `rocq` Dockerfiles try the checksum-verified GitHub Release mirror `https://github.com/atome-project/atome-ci-images/releases/download/upstream-mirror-2026.12/` first (`why3`, `flocq`, `interval`, `coquelicot`) and fall back to upstream Inria if the mirror is unreachable. Every mirrored tarball is verified against its pinned SHA-256 (`WHY3_TARBALL_SHA256`) or opam SHA-512 checksum before use.
 
 > **First publish only:** After the initial push to `main` publishes the four packages to GHCR, set package visibility to **Public** under **GitHub Org → Packages → Package settings → Change visibility** so consumer workflows can pull images without extra PAT credentials.
 
