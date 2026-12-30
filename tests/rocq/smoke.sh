@@ -80,18 +80,18 @@ EOF
 cat > "${WORK_DIR}/theories/dune" <<'EOF'
 (rocq.theory
  (name AtomeSmoke)
- (theories Stdlib Flocq Interval))
+ (theories Stdlib Flocq Coquelicot Interval Bignums mathcomp HB elpi elpi_elpi Ltac2))
 EOF
 
 cat > "${WORK_DIR}/theories/Smoke.v" <<'EOF'
 (* SPDX-License-Identifier: MIT *)
 From Stdlib Require Import Unicode.Utf8 Reals Lra.
-From Flocq Require Import Core.Raux.
+From Flocq Require Import Core.Defs Core.Zaux Core.Raux.
 From Interval Require Import Tactic.
 
 Local Open Scope R_scope.
 
-Lemma smoke_interval_and_flocq : ∀ x : R, 0 <= x <= 1 -> x * x <= 1.
+Lemma smoke_interval_and_flocq : ∀ x : R, 0 <= x <= 1 -> exp x <= 3.
 Proof.
   intros x Hx.
   interval.
