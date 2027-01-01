@@ -35,14 +35,19 @@ jobs:
     name: Lint Dockerfiles, scripts, and version pins
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Install shellcheck
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck
-      - name: Install hadolint v2.14.0
+      - name: Install hadolint v2.14.0 (SHA-256 verified)
+        env:
+          HADOLINT_SHA256: "6bf226944684f56c84dd014e8b979d27425c0148f61b3bd99bcc6f39e9dc5a47"
         run: |
+          set -euo pipefail
           curl -fsSL https://github.com/hadolint/hadolint/releases/download/v2.14.0/hadolint-Linux-x86_64 \
-            -o /usr/local/bin/hadolint
-          chmod +x /usr/local/bin/hadolint
+            -o /tmp/hadolint
+          printf '%s  %s\n' "${HADOLINT_SHA256}" /tmp/hadolint | sha256sum -c -
+          sudo install -m 0755 /tmp/hadolint /usr/local/bin/hadolint
+          rm -f /tmp/hadolint
           hadolint --version
       - name: Run full lint suite
         env:
@@ -50,9 +55,129 @@ jobs:
           ATOME_REQUIRE_HADOLINT: "1"
         run: make lint
 
-  build-and-publish:
-    name: Build, Smoke-Test & Publish (${{ matrix.name }})
+  build-and-test:
+    name: Build & Smoke-Test (${{ matrix.name }})
     needs: lint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: creusot-why3
+            dockerfile: images/creusot-why3/Dockerfile
+            free_disk: true
+            tags: |
+              type=raw,value=0.16
+              type=raw,value=0.16.0
+              type=raw,value=latest
+              type=sha,prefix=sha-
+          - name: rocq
+            dockerfile: images/rocq/Dockerfile
+            free_disk: true
+            tags: |
+              type=raw,value=9.3.1
+              type=raw,value=latest
+              type=sha,prefix=sha-
+          - name: faial-drf
+            dockerfile: images/faial-drf/Dockerfile
+            free_disk: false
+            tags: |
+              type=raw,value=2026.12
+              type=raw,value=latest
+              type=sha,prefix=sha-
+          - name: kani
+            dockerfile: images/kani/Dockerfile
+            free_disk: false
+            tags: |
+              type=raw,value=0.68
+              type=raw,value=0.68.0
+              type=raw,value=latest
+              type=sha,prefix=sha-
+    steps:
+      - name: Check if image is selected
+        id: select
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.image }}" != "all" && "${{ inputs.image }}" != "${{ matrix.name }}" ]]; then
+            echo "run=false" >> "${GITHUB_OUTPUT}"
+            echo "Skipping ${{ matrix.name }} (selected=${{ inputs.image }})"
+          else
+            echo "run=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Free runner disk space for heavy formal-proof toolchains
+        if: steps.select.outputs.run == 'true' && matrix.free_disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/share/swift
+          df -h /
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: steps.select.outputs.run == 'true'
+
+      - name: Load versions.env into GITHUB_ENV
+        if: steps.select.outputs.run == 'true'
+        run: |
+          grep -Ev '^[[:space:]]*(#|$)' versions.env >> "${GITHUB_ENV}"
+
+      - name: Set up Docker Buildx
+        if: steps.select.outputs.run == 'true'
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Extract image metadata (tags & OCI labels)
+        id: meta
+        if: steps.select.outputs.run == 'true'
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+        with:
+          images: ghcr.io/atome-project/${{ matrix.name }}
+          tags: ${{ matrix.tags }}
+
+      - name: Build image locally for smoke testing
+        if: steps.select.outputs.run == 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: atome-ci-test/${{ matrix.name }}:local
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            UBUNTU_VERSION=${{ env.UBUNTU_VERSION }}
+            UPSTREAM_MIRROR_TAG=${{ env.UPSTREAM_MIRROR_TAG }}
+            RUSTUP_VERSION=${{ env.RUSTUP_VERSION }}
+            RUSTUP_INIT_SHA256=${{ env.RUSTUP_INIT_SHA256 }}
+            CREUSOT_TAG=${{ env.CREUSOT_TAG }}
+            CREUSOT_VERSION=${{ env.CREUSOT_VERSION }}
+            CREUSOT_COMMIT=${{ env.CREUSOT_COMMIT }}
+            WHY3_COMMIT=${{ env.WHY3_COMMIT }}
+            WHY3_TARBALL_SHA256=${{ env.WHY3_TARBALL_SHA256 }}
+            RUST_NIGHTLY=${{ env.RUST_NIGHTLY }}
+            OCAML_ROCQ_VERSION=${{ env.OCAML_ROCQ_VERSION }}
+            ROCQ_VERSION=${{ env.ROCQ_VERSION }}
+            FLOCQ_VERSION=${{ env.FLOCQ_VERSION }}
+            INTERVAL_VERSION=${{ env.INTERVAL_VERSION }}
+            COQUELICOT_VERSION=${{ env.COQUELICOT_VERSION }}
+            FAIAL_VERSION=${{ env.FAIAL_VERSION }}
+            FAIAL_UPSTREAM_IMAGE=${{ env.FAIAL_UPSTREAM_IMAGE }}
+            KANI_VERSION=${{ env.KANI_VERSION }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=gha,mode=max,scope={0}', matrix.name) || '' }}
+
+      - name: Run non-decoy smoke test inside built container (simulated GHA HOME)
+        if: steps.select.outputs.run == 'true'
+        run: |
+          docker run --rm \
+            -e HOME=/tmp/gha-fake-home \
+            -v "${GITHUB_WORKSPACE}/tests/${{ matrix.name }}:/tests:ro" \
+            "atome-ci-test/${{ matrix.name }}:local" \
+            bash /tests/smoke.sh
+
+  publish:
+    name: Publish to GHCR (${{ matrix.name }})
+    if: github.event_name != 'pull_request'
+    needs: [lint, build-and-test]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -108,7 +233,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/share/swift
           df -h /
 
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         if: steps.select.outputs.run == 'true'
 
       - name: Load versions.env into GITHUB_ENV
@@ -118,11 +243,11 @@ jobs:
 
       - name: Set up Docker Buildx
         if: steps.select.outputs.run == 'true'
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Log in to GHCR
-        if: steps.select.outputs.run == 'true' && github.event_name != 'pull_request'
-        uses: docker/login-action@v3
+        if: steps.select.outputs.run == 'true'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -131,54 +256,14 @@ jobs:
       - name: Extract image metadata (tags & OCI labels)
         id: meta
         if: steps.select.outputs.run == 'true'
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
         with:
           images: ghcr.io/atome-project/${{ matrix.name }}
           tags: ${{ matrix.tags }}
 
-      - name: Build image locally for smoke testing
-        if: steps.select.outputs.run == 'true'
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: ${{ matrix.dockerfile }}
-          platforms: linux/amd64
-          load: true
-          push: false
-          tags: atome-ci-test/${{ matrix.name }}:local
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            UBUNTU_VERSION=${{ env.UBUNTU_VERSION }}
-            UPSTREAM_MIRROR_TAG=${{ env.UPSTREAM_MIRROR_TAG }}
-            CREUSOT_TAG=${{ env.CREUSOT_TAG }}
-            CREUSOT_VERSION=${{ env.CREUSOT_VERSION }}
-            CREUSOT_COMMIT=${{ env.CREUSOT_COMMIT }}
-            WHY3_COMMIT=${{ env.WHY3_COMMIT }}
-            WHY3_TARBALL_SHA256=${{ env.WHY3_TARBALL_SHA256 }}
-            RUST_NIGHTLY=${{ env.RUST_NIGHTLY }}
-            OCAML_ROCQ_VERSION=${{ env.OCAML_ROCQ_VERSION }}
-            ROCQ_VERSION=${{ env.ROCQ_VERSION }}
-            FLOCQ_VERSION=${{ env.FLOCQ_VERSION }}
-            INTERVAL_VERSION=${{ env.INTERVAL_VERSION }}
-            COQUELICOT_VERSION=${{ env.COQUELICOT_VERSION }}
-            FAIAL_VERSION=${{ env.FAIAL_VERSION }}
-            FAIAL_UPSTREAM_IMAGE=${{ env.FAIAL_UPSTREAM_IMAGE }}
-            KANI_VERSION=${{ env.KANI_VERSION }}
-          cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
-
-      - name: Run non-decoy smoke test inside built container (simulated GHA HOME)
-        if: steps.select.outputs.run == 'true'
-        run: |
-          docker run --rm \
-            -e HOME=/tmp/gha-fake-home \
-            -v "${GITHUB_WORKSPACE}/tests/${{ matrix.name }}:/tests:ro" \
-            "atome-ci-test/${{ matrix.name }}:local" \
-            bash /tests/smoke.sh
-
       - name: Push verified image to GHCR
-        if: steps.select.outputs.run == 'true' && github.event_name != 'pull_request'
-        uses: docker/build-push-action@v6
+        if: steps.select.outputs.run == 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: ${{ matrix.dockerfile }}
@@ -189,6 +274,8 @@ jobs:
           build-args: |
             UBUNTU_VERSION=${{ env.UBUNTU_VERSION }}
             UPSTREAM_MIRROR_TAG=${{ env.UPSTREAM_MIRROR_TAG }}
+            RUSTUP_VERSION=${{ env.RUSTUP_VERSION }}
+            RUSTUP_INIT_SHA256=${{ env.RUSTUP_INIT_SHA256 }}
             CREUSOT_TAG=${{ env.CREUSOT_TAG }}
             CREUSOT_VERSION=${{ env.CREUSOT_VERSION }}
             CREUSOT_COMMIT=${{ env.CREUSOT_COMMIT }}
@@ -208,12 +295,18 @@ jobs:
   ci-gate:
     name: Required CI Gate
     if: always()
-    needs: [lint, build-and-publish]
+    needs: [lint, build-and-test, publish]
     runs-on: ubuntu-latest
     steps:
-      - name: Require lint and all image builds/tests to succeed
+      - name: Require lint and all image builds/tests (and publish on non-PR) to succeed
         run: |
           echo "lint=${{ needs.lint.result }}"
-          echo "build-and-publish=${{ needs.build-and-publish.result }}"
+          echo "build-and-test=${{ needs.build-and-test.result }}"
+          echo "publish=${{ needs.publish.result }}"
           test "${{ needs.lint.result }}" = "success"
-          test "${{ needs.build-and-publish.result }}" = "success"
+          test "${{ needs.build-and-test.result }}" = "success"
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            test "${{ needs.publish.result }}" = "skipped"
+          else
+            test "${{ needs.publish.result }}" = "success"
+          fi

@@ -132,6 +132,8 @@ check_arg("images/creusot-why3/Dockerfile", "WHY3_COMMIT", "WHY3_COMMIT")
 check_arg("images/creusot-why3/Dockerfile", "WHY3_TARBALL_SHA256", "WHY3_TARBALL_SHA256")
 check_arg("images/creusot-why3/Dockerfile", "UPSTREAM_MIRROR_TAG", "UPSTREAM_MIRROR_TAG")
 check_arg("images/creusot-why3/Dockerfile", "RUST_NIGHTLY", "RUST_NIGHTLY")
+check_arg("images/creusot-why3/Dockerfile", "RUSTUP_VERSION", "RUSTUP_VERSION")
+check_arg("images/creusot-why3/Dockerfile", "RUSTUP_INIT_SHA256", "RUSTUP_INIT_SHA256")
 check_arg("images/rocq/Dockerfile", "OCAML_ROCQ_VERSION", "OCAML_ROCQ_VERSION")
 check_arg("images/rocq/Dockerfile", "ROCQ_VERSION", "ROCQ_VERSION")
 check_arg("images/rocq/Dockerfile", "FLOCQ_VERSION", "FLOCQ_VERSION")
@@ -141,6 +143,8 @@ check_arg("images/rocq/Dockerfile", "UPSTREAM_MIRROR_TAG", "UPSTREAM_MIRROR_TAG"
 check_arg("images/faial-drf/Dockerfile", "FAIAL_UPSTREAM_IMAGE", "FAIAL_UPSTREAM_IMAGE")
 check_arg("images/faial-drf/Dockerfile", "FAIAL_VERSION", "FAIAL_VERSION")
 check_arg("images/kani/Dockerfile", "KANI_VERSION", "KANI_VERSION")
+check_arg("images/kani/Dockerfile", "RUSTUP_VERSION", "RUSTUP_VERSION")
+check_arg("images/kani/Dockerfile", "RUSTUP_INIT_SHA256", "RUSTUP_INIT_SHA256")
 
 wf_path = pathlib.Path(".github/workflows/images.yml")
 wf_text = wf_path.read_text(encoding="utf-8")
@@ -154,9 +158,15 @@ else:
     if not isinstance(wf, dict) or "jobs" not in wf:
         errors.append(".github/workflows/images.yml: missing top-level 'jobs' mapping")
     else:
-        for job in ("lint", "build-and-publish", "ci-gate"):
+        for job in ("lint", "build-and-test", "publish", "ci-gate"):
             if job not in wf["jobs"]:
                 errors.append(f".github/workflows/images.yml: missing job '{job}'")
+        bt_perms = (wf["jobs"].get("build-and-test") or {}).get("permissions") or {}
+        if bt_perms.get("packages") == "write":
+            errors.append(".github/workflows/images.yml: build-and-test must not grant packages: write")
+        pub_if = str((wf["jobs"].get("publish") or {}).get("if") or "")
+        if "pull_request" not in pub_if:
+            errors.append(".github/workflows/images.yml: publish job 'if' must exclude pull_request")
 
 # Verify exact tag/version tokens in workflow, smoke tests, and README match versions.env
 for key in (

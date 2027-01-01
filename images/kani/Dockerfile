@@ -6,6 +6,8 @@ ARG UBUNTU_VERSION=24.04
 FROM ubuntu:${UBUNTU_VERSION}
 
 ARG KANI_VERSION=0.68.0
+ARG RUSTUP_VERSION=1.29.4
+ARG RUSTUP_INIT_SHA256=dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
 
 LABEL org.opencontainers.image.source="https://github.com/atome-project/atome-ci-images" \
       org.opencontainers.image.licenses="MIT" \
@@ -37,11 +39,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Install stable Rust + pinned Kani CLI, download CBMC into KANI_HOME (/opt/kani),
 # expose symlinks in /usr/local/bin, and prune cargo registry caches.
-RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y \
+RUN curl -fsSL "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init" \
+      -o /tmp/rustup-init \
+    && printf '%s  %s\n' "${RUSTUP_INIT_SHA256}" /tmp/rustup-init | sha256sum -c - \
+    && chmod +x /tmp/rustup-init \
+    && /tmp/rustup-init -y \
       --no-modify-path \
       --default-toolchain stable \
       --profile minimal \
-    && rustup component add --toolchain stable rustfmt clippy \
+    && rm -f /tmp/rustup-init \
+    && rustup component add --toolchain stable rustfmt clippy
     && cargo install --locked kani-verifier --version "${KANI_VERSION}" \
     && cargo kani setup \
     && ln -sf /opt/cargo/bin/cargo-kani /usr/local/bin/cargo-kani \

@@ -41,6 +41,8 @@ build-creusot:
 		--build-arg WHY3_COMMIT="$(WHY3_COMMIT)" \
 		--build-arg WHY3_TARBALL_SHA256="$(WHY3_TARBALL_SHA256)" \
 		--build-arg RUST_NIGHTLY="$(RUST_NIGHTLY)" \
+		--build-arg RUSTUP_VERSION="$(RUSTUP_VERSION)" \
+		--build-arg RUSTUP_INIT_SHA256="$(RUSTUP_INIT_SHA256)" \
 		-t "$(LOCAL_PREFIX)/creusot-why3:$(CREUSOT_MINOR)" .
 
 build-rocq:
@@ -68,6 +70,8 @@ build-kani:
 		-f images/kani/Dockerfile \
 		--build-arg UBUNTU_VERSION="$(UBUNTU_VERSION)" \
 		--build-arg KANI_VERSION="$(KANI_VERSION)" \
+		--build-arg RUSTUP_VERSION="$(RUSTUP_VERSION)" \
+		--build-arg RUSTUP_INIT_SHA256="$(RUSTUP_INIT_SHA256)" \
 		-t "$(LOCAL_PREFIX)/kani:$(KANI_MINOR)" .
 
 build-all: build-creusot build-rocq build-faial build-kani

@@ -9,6 +9,8 @@ ARG CREUSOT_TAG=v0.16.0
 ARG CREUSOT_VERSION=0.16.0
 ARG CREUSOT_COMMIT=bd2a1c60706e73bbf0ab720f2399467d5d22ec8c
 ARG RUST_NIGHTLY=nightly-2026-10-26
+ARG RUSTUP_VERSION=1.29.4
+ARG RUSTUP_INIT_SHA256=dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
 ARG PROVERS_PARALLELISM=4
 ARG WHY3_COMMIT=05bf4ddf55cb3042f34c3bc0ed3aff56a226978a
 ARG WHY3_TARBALL_SHA256=94c83fd5b71c201c7def292fbc30596aaf51be48c1e4b923f7e29d1c3c83a4be
@@ -60,10 +62,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Separate Rust toolchain layer so Creusot commit bumps reuse cached rustup downloads.
-RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y \
+RUN curl -fsSL "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init" \
+      -o /tmp/rustup-init \
+    && printf '%s  %s\n' "${RUSTUP_INIT_SHA256}" /tmp/rustup-init | sha256sum -c - \
+    && chmod +x /tmp/rustup-init \
+    && /tmp/rustup-init -y \
       --no-modify-path \
       --default-toolchain stable \
       --profile minimal \
+    && rm -f /tmp/rustup-init \
     && rustup component add --toolchain stable rustfmt clippy \
     && rustup toolchain install "${RUST_NIGHTLY}" \
       --profile minimal \
@@ -113,7 +120,9 @@ RUN opam init --bare --disable-sandboxing --no-setup -y \
     && rm -rf /tmp/creusot /tmp/why3-src /tmp/why3.tar.gz \
     && opam clean --all-switches --download-cache --logs --repo-cache \
     && rm -rf /opt/cargo/registry/cache /opt/cargo/registry/src /opt/cargo/git \
+    && rm -rf /opt/creusot/cache/* \
+    && mkdir -p /opt/creusot/cache \
     && chmod -R a+rX /opt/cargo /opt/opam /opt/creusot \
-    && chmod -R a+rwX /opt/creusot/config /opt/creusot/cache
+    && chmod 1777 /opt/creusot/cache
 
 WORKDIR /workspace

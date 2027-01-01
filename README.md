@@ -22,7 +22,7 @@ Every base OS tag, toolchain version, upstream commit SHA, and image digest is d
 GitHub Actions container jobs override `$HOME` to `/github/home`, which silently breaks toolchains installed under `/root`. Every image enforces:
 
 - **Fixed `/opt/*` prefixes:** `RUSTUP_HOME=/opt/rustup`, `CARGO_HOME=/opt/cargo`, `OPAMROOT=/opt/opam`, `CREUSOT_DATA_HOME=/opt/creusot/share/creusot` (`XDG_*` under `/opt/creusot/*`), `KANI_HOME=/opt/kani`, and `/opt/faial`.
-- **World-readable permissions & `/usr/local/bin` symlinks:** Tool trees are `chmod -R a+rX`, writable Creusot cache/config dirs are `a+rwX`, and entrypoints (`cargo-creusot`, `cargo-kani`, `kani`) are symlinked into `/usr/local/bin`.
+- **World-readable permissions & `/usr/local/bin` symlinks:** Tool trees are `chmod -R a+rX`, Creusot config is read-only (`a+rX`), cache dir is sticky-writable (`1777`), and entrypoints (`cargo-creusot`, `cargo-kani`, `kani`) are symlinked into `/usr/local/bin`.
 - **Simulated GHA verification:** Every smoke test runs with `-e HOME=/tmp/gha-fake-home` pointing to a fresh empty directory to prove zero dependency on `/root`.
 
 ---
@@ -64,17 +64,17 @@ make test-all
 
 ## GHCR Publishing & Release Operations
 
-Publishing is automated by [`.github/workflows/images.yml`](.github/workflows/images.yml) using GitHub Actions Buildx and `GITHUB_TOKEN` (`packages: write`):
+Publishing is automated by [`.github/workflows/images.yml`](.github/workflows/images.yml) using GitHub Actions Buildx and least-privilege jobs (read-only PR builds separated from GHCR publishing):
 
-1. **`lint` job (always runs first):** Installs `shellcheck` and `hadolint v2.14.0`, then runs `make lint` with `ATOME_REQUIRE_SHELLCHECK=1` and `ATOME_REQUIRE_HADOLINT=1`.
-2. **`build-and-publish` matrix (`fail-fast: false`):**
+1. **`lint` job (always runs first):** Installs `shellcheck` and SHA-256-verified `hadolint v2.14.0`, then runs `make lint` with `ATOME_REQUIRE_SHELLCHECK=1` and `ATOME_REQUIRE_HADOLINT=1`.
+2. **`build-and-test` matrix (`permissions: { contents: read }`, `fail-fast: false`):**
    - Frees unused runner SDKs (`/usr/share/dotnet`, `/opt/ghc`, Android, Swift) before heavy formal-proof builds (`creusot-why3`, `rocq`).
-   - Loads [`versions.env`](versions.env) into `GITHUB_ENV` and builds `linux/amd64` with scoped Buildx GitHub Actions cache (`type=gha,scope=<image>`).
+   - Loads [`versions.env`](versions.env) into `GITHUB_ENV` and builds `linux/amd64` with scoped Buildx GitHub Actions cache (`type=gha,scope=<image>`; read-only cache on PRs).
    - **Test-before-push gate:** Loads the local image (`atome-ci-test/<name>:local`) and runs its non-decoy smoke test (`HOME=/tmp/gha-fake-home`) **before** any push occurs.
-   - **Push policy:**
-     - **Pull requests:** Build and smoke-test only (`push: false`).
-     - **Push to `main`**, **monthly scheduled rebuild** (`cron: "0 14 1 * *"`), or **manual `workflow_dispatch`** (selecting `all` or one specific image): Pushes the verified image to `ghcr.io/atome-project/<name>` with OCI metadata labels and version/commit tags (`<minor>`, `<full>`, `latest`, `sha-<commit>`).
-3. **`ci-gate` job:** Single required branch-protection aggregator requiring both `lint` and `build-and-publish` to succeed.
+3. **`publish` matrix (`if: github.event_name != 'pull_request'`, `permissions: { contents: read, packages: write }`):**
+   - **Pull requests:** Skipped entirely (never receives `packages: write`).
+   - **Push to `main`**, **monthly scheduled rebuild** (`cron: "0 14 1 * *"`), or **manual `workflow_dispatch`** (selecting `all` or one specific image): Pushes the verified image to `ghcr.io/atome-project/<name>` with OCI metadata labels and version/commit tags (`<minor>`, `<full>`, `latest`, `sha-<commit>`).
+4. **`ci-gate` job:** Single required branch-protection aggregator requiring `lint` and `build-and-test` to succeed, and `publish` to be `skipped` on PRs or `success` on non-PR events.
 
 > **Upstream mirror (`upstream-mirror-2026.12`):** Inria's GitLab and GitLab Pages (`gitlab.inria.fr`, `*.gitlabpages.inria.fr`) occasionally return HTTP `502`/`504` or `"Serveur occupé"` HTML pages to CI runners. The `creusot-why3` and `rocq` Dockerfiles try the checksum-verified GitHub Release mirror `https://github.com/atome-project/atome-ci-images/releases/download/upstream-mirror-2026.12/` first (`why3`, `flocq`, `interval`, `coquelicot`) and fall back to upstream Inria if the mirror is unreachable. Every mirrored tarball is verified against its pinned SHA-256 (`WHY3_TARBALL_SHA256`) or opam SHA-512 checksum before use.
 
