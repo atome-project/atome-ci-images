@@ -48,7 +48,7 @@ RUN curl -fsSL "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x8
       --default-toolchain stable \
       --profile minimal \
     && rm -f /tmp/rustup-init \
-    && rustup component add --toolchain stable rustfmt clippy
+    && rustup component add --toolchain stable rustfmt clippy \
     && cargo install --locked kani-verifier --version "${KANI_VERSION}" \
     && cargo kani setup \
     && ln -sf /opt/cargo/bin/cargo-kani /usr/local/bin/cargo-kani \
